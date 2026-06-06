@@ -1,21 +1,13 @@
 # Module 8 Integration — Retrieval-Augmented Service
+## Overview
+ This project implements a small RAG service that answers questions using retrieved context from Weaviate.
+ The pipeline retrieves the top 5 relevant Stack Exchange posts with hybrid search,builds a context-injected prompt, generates an answer with "google/flan-t5-base", and evaluates the result using answer keyword recall, borderline abstention rate, and groundedness. 
+ The goal is to follow the required methodology exactly, not to force a high score.
 
-Build a complete retrieval-augmented mini-service: retrieve top-k context from
-Weaviate, construct a context-injected prompt, call `flan-t5-base`, return the
-answer with the retrieved context, and evaluate end-to-end on a 30-question set.
-
-Full assignment instructions are on the **Integration Task page** in
-TalentLMS → Module 8 → Integration Task.
-
-> **TODO (replace this README before submitting):** Rewrite this file to cover
-> the five sections in Task 9 of the guide — Overview, Setup, How to run it,
-> Eval output (paste your `evaluate_rag` result here including the four headline
-> metric keys), and Known limitations. The autograder will not accept this
-> placeholder README.
 
 ## Setup
 
-1. Bring up Weaviate locally:
+1. First, start Weaviate locally:
    ```bash
    docker run -d --name weaviate-int \
      -p 8080:8080 \
@@ -45,43 +37,69 @@ TalentLMS → Module 8 → Integration Task.
    ```bash
    pytest tests/ -v
    ```
+## How to run it
 
-7. Open a PR on branch `integration-8-rag-service`.
+Example pipeline call:
+from rag_service import rag_pipeline
 
-## What to Expect from the Canonical Baseline
+result = rag_pipeline("What is semantic search?", k=5)
+print(result)
 
-See the guide's framing block (top of the Integration Task page) for the
-expected ranges of the four headline evaluation metrics under the canonical
-methodology. The low main-keyword-recall result is **expected** and is a
-property of the generator under the abstention prompt — not a bug in your
-pipeline.
+The response is a dictionary with this shape:
 
-The Tier 1 challenge formalises this with an intervention experiment.
+{
+    "query": "...",
+    "answer": "...",
+    "contexts": [
+        {
+            "doc_id": "...",
+            "title": "...",
+            "answer_text": "..."
+        }
+    ],
+    "prompt": "..."
+}
 
-## PR description must include
+To run the evaluation:
 
-- The full `evaluate_rag` output (all four headline metric keys).
-- Two example queries with answers + groundedness scores (one high, one low).
-- Paste your PR URL into TalentLMS → Module 8 → Integration Task.
+python rag_service.py 
 
-## Files
+## Eval output
 
-- `rag_service.py` — your implementation (6 functions; `STOPWORDS` and
-  `ABSTAIN_PHRASES` constants are pre-populated — do not modify).
-- `index_helpers.py` — provided helpers: `index_corpus_if_needed`,
-  `bm25_search`, `dense_search`, `hybrid_search` (you don't implement these).
-- `ingest.py` — runnable driver (no edits needed).
-- `data/corpus.jsonl` — same technical-Q&A corpus as the lab.
-- `data/rag_eval.jsonl` — 30-row eval set (`single_fact` / `single_doc_synthesis`
-  / `borderline` mix).
-- `tests/test_rag.py` — 3 learner-written test stubs (replace `pytest.fail`).
-- `tests/test_autograder.py` — 11 autograder tests.
-- `LICENSE` + `ATTRIBUTION.md` — corpus license (CC BY-SA) and attribution.
+My evaluation result:
 
-## Resubmissions
+answer_keyword_recall_main: 0.0
+borderline_abstain_rate: 1.0
+mean_groundedness_main: 0.0
+mean_groundedness_borderline: 0.0
 
-Accepted through Saturday of the assignment week.
+Example answerable row:
 
-## License
+{
+    "row_index": 0,
+    "difficulty": "single_fact",
+    "question": "What is the fastboot command parameter '-i 0x0fce' used for when unlocking an HTC bootloader?",
+    "answer": "I don't know",
+    "groundedness": 0.0,
+    "matched_keywords": []
+}
 
-This repository is provided for educational use only. See [LICENSE](LICENSE) for terms. Corpus content is governed separately by the CC BY-SA notices in [ATTRIBUTION.md](ATTRIBUTION.md) and `data/LICENSE`.
+Example borderline row:
+
+{
+    "row_index": 25,
+    "difficulty": "borderline",
+    "question": "What is the exact kernel build number recommended for backing up a non-rooted Android 4.0.3 ROM in this corpus?",
+    "answer": "I don't know.",
+    "groundedness": 0.0,
+    "abstained": True
+}
+
+## Known limitations
+The expected answer_keyword_recall_main baseline is low because flan-t5-base often abstains instead of answering under the required prompt.
+The model has a 512-token input limit, so useful retrieved context may be truncated before generation.
+The groundedness_score metric uses word overlap, so it can miss correct paraphrases.
+The STOPWORDS list is English-only, so groundedness may not work well for other languages.
+The service depends on Weaviate running locally and the corpus being correctly ingested.
+
+
